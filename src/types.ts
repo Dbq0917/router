@@ -56,6 +56,13 @@ export type RouterOptions = {
   methods?: string[];
 
   /**
+   * Maximum number of method/path match results kept in the router's LRU cache.
+   *
+   * Defaults to 1000. Set to 0 to disable match caching.
+   */
+  matchCacheSize?: number;
+
+  /**
    * Path to use for routing (internal)
    */
   routerPath?: string;

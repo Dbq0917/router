@@ -34,6 +34,16 @@ import type {
 const httpMethods = getAllHttpMethods();
 const MIDDLEWARE_BOUNDARY_PATH = String.raw`(?:\/|$)`;
 const MIDDLEWARE_WILDCARD_PATH = '{/*rest}';
+const DEFAULT_MATCH_CACHE_SIZE = 1000;
+const MATCH_CACHE_KEY_SEPARATOR = '\u0000';
+
+type MatchCacheEntry<
+  StateT = import('koa').DefaultState,
+  ContextT = import('koa').DefaultContext
+> = {
+  version: number;
+  result: MatchResult<StateT, ContextT>;
+};
 
 // Public instance type and default export type surface.
 // These are intentionally declared in the type namespace (and can reference RouterImpl below).
@@ -74,6 +84,24 @@ class RouterImplementation<
   >;
   stack: Layer<StateT, ContextT>[];
   host?: string | string[] | RegExp;
+
+  /**
+   * LRU cache for match results, keyed by method and path.
+   * @internal
+   */
+  private _matchCache = new Map<string, MatchCacheEntry<StateT, ContextT>>();
+
+  /**
+   * Current match-cache version. Registrations and prefix changes advance it.
+   * @internal
+   */
+  private _matchCacheVersion = 0;
+
+  /**
+   * Maximum number of entries retained in `_matchCache`.
+   * @internal
+   */
+  private _matchCacheSize: number;
 
   /**
    * Event emitter for router lifecycle events (experimental)
@@ -125,6 +153,9 @@ class RouterImplementation<
     this.params = {};
     this.stack = [];
     this.host = this.opts.host;
+    this._matchCacheSize = this._resolveMatchCacheSize(
+      this.opts.matchCacheSize
+    );
   }
 
   /**
@@ -362,6 +393,8 @@ class RouterImplementation<
     if (this.params) {
       this._applyParamMiddlewareToRouter(clonedRouter);
     }
+
+    this._invalidateMatchCache();
   }
 
   /**
@@ -519,6 +552,8 @@ class RouterImplementation<
       this._updateRoutePrefix(route, previousPrefix);
       this._updateRouteCaptureOptions(route, isPrefixHasParameters);
     }
+
+    this._invalidateMatchCache();
   }
 
   private _getUnprefixedPath(
@@ -1158,6 +1193,8 @@ class RouterImplementation<
 
     this.stack.push(routeLayer);
 
+    this._invalidateMatchCache();
+
     debug('defined route %s %s', routeLayer.methods, routeLayer.path);
 
     return routeLayer;
@@ -1266,14 +1303,27 @@ class RouterImplementation<
    * @private
    */
   match(path: string, method: string): MatchResult<StateT, ContextT> {
+    // Normalize method to uppercase for consistent comparison
+    const normalizedMethod = method.toUpperCase();
+    const cacheKey = `${normalizedMethod}${MATCH_CACHE_KEY_SEPARATOR}${path}`;
+    const cachedEntry = this._matchCache.get(cacheKey);
+
+    if (cachedEntry) {
+      if (cachedEntry.version === this._matchCacheVersion) {
+        // Refresh the entry's position so Map insertion order acts as LRU.
+        this._matchCache.delete(cacheKey);
+        this._matchCache.set(cacheKey, cachedEntry);
+        return this._cloneMatchResult(cachedEntry.result);
+      }
+
+      this._matchCache.delete(cacheKey);
+    }
+
     const matchResult: MatchResult<StateT, ContextT> = {
       path: [],
       pathAndMethod: [],
       route: false
     };
-
-    // Normalize method to uppercase for consistent comparison
-    const normalizedMethod = method.toUpperCase();
 
     for (const layer of this.stack) {
       debug('test %s %s', layer.path, layer.regexp);
@@ -1295,7 +1345,73 @@ class RouterImplementation<
       }
     }
 
+    this._storeMatchCacheEntry(cacheKey, matchResult);
+
     return matchResult;
+  }
+
+  /**
+   * Resolve the configured match-cache capacity.
+   * @private
+   */
+  private _resolveMatchCacheSize(size: unknown): number {
+    if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) {
+      return DEFAULT_MATCH_CACHE_SIZE;
+    }
+
+    return Math.floor(size);
+  }
+
+  /**
+   * Store a match result without allowing cached arrays to be shared with
+   * request contexts.
+   * @private
+   */
+  private _storeMatchCacheEntry(
+    cacheKey: string,
+    matchResult: MatchResult<StateT, ContextT>
+  ): void {
+    if (this._matchCacheSize === 0) return;
+
+    this._matchCache.delete(cacheKey);
+    this._matchCache.set(cacheKey, {
+      version: this._matchCacheVersion,
+      result: {
+        path: [...matchResult.path],
+        pathAndMethod: [...matchResult.pathAndMethod],
+        route: matchResult.route
+      }
+    });
+
+    while (this._matchCache.size > this._matchCacheSize) {
+      const oldestCacheKey = this._matchCache.keys().next().value;
+      if (oldestCacheKey === undefined) break;
+      this._matchCache.delete(oldestCacheKey);
+    }
+  }
+
+  /**
+   * Return a fresh match result so callers cannot mutate cached arrays.
+   * @private
+   */
+  private _cloneMatchResult(
+    matchResult: MatchResult<StateT, ContextT>
+  ): MatchResult<StateT, ContextT> {
+    return {
+      path: [...matchResult.path],
+      pathAndMethod: [...matchResult.pathAndMethod],
+      route: matchResult.route
+    };
+  }
+
+  /**
+   * Discard all match results and advance the generation. Cached entries from
+   * older generations are never treated as hits.
+   * @private
+   */
+  private _invalidateMatchCache(): void {
+    this._matchCacheVersion++;
+    this._matchCache.clear();
   }
 
   /**

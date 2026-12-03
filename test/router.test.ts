@@ -4685,6 +4685,91 @@ describe('RouterOptions: strict (comprehensive)', () => {
     });
   });
 
+  describe('matching cache', () => {
+    it('reuses match results for the same method and path', () => {
+      const router = new Router();
+      router.get('/items/:id', () => {});
+
+      const layer = router.stack[0];
+      const originalMatch = layer.match.bind(layer);
+      let matchCalls = 0;
+      layer.match = (requestPath) => {
+        matchCalls++;
+        return originalMatch(requestPath);
+      };
+
+      const firstMatch = router.match('/items/42', 'GET');
+      const cachedMatch = router.match('/items/42', 'GET');
+
+      assert.strictEqual(matchCalls, 1);
+      assert.deepStrictEqual(cachedMatch, firstMatch);
+      assert.strictEqual(cachedMatch.route, true);
+      assert.deepStrictEqual(cachedMatch.pathAndMethod, [layer]);
+    });
+
+    it('invalidates cached misses after registering a route', () => {
+      const router = new Router();
+
+      const missingMatch = router.match('/tenants/acme', 'GET');
+      assert.strictEqual(missingMatch.route, false);
+
+      router.get('/tenants/acme', () => {});
+
+      const registeredMatch = router.match('/tenants/acme', 'GET');
+      assert.strictEqual(registeredMatch.route, true);
+      assert.strictEqual(registeredMatch.pathAndMethod.length, 1);
+    });
+
+    it('invalidates cached results after changing the prefix', () => {
+      const router = new Router();
+      router.get('/users', () => {});
+
+      const unprefixedMatch = router.match('/users', 'GET');
+      assert.strictEqual(unprefixedMatch.route, true);
+
+      router.prefix('/api');
+
+      const prefixedMatch = router.match('/api/users', 'GET');
+      assert.strictEqual(prefixedMatch.route, true);
+      assert.strictEqual(router.match('/users', 'GET').route, false);
+    });
+
+    it('keeps params and routeMatched intact on cached requests', async () => {
+      const app = new Koa();
+      const router = new Router();
+
+      router.get('/users/:id', (ctx) => {
+        ctx.body = {
+          id: ctx.params.id,
+          routeMatched: ctx.routeMatched
+        };
+      });
+
+      app.use(router.routes());
+      const server = http.createServer(app.callback());
+
+      await request(server)
+        .get('/users/42')
+        .expect(200, { id: '42', routeMatched: true });
+      await request(server)
+        .get('/users/42')
+        .expect(200, { id: '42', routeMatched: true });
+    });
+
+    it('bounds the cache with LRU eviction', () => {
+      const router = new Router({ matchCacheSize: 2 });
+      router.get('/users', () => {});
+
+      router.match('/users', 'GET');
+      router.match('/missing-one', 'GET');
+      router.match('/missing-two', 'GET');
+
+      const cache = (router as unknown as { _matchCache: Map<string, unknown> })
+        ._matchCache;
+      assert.strictEqual(cache.size, 2);
+    });
+  });
+
   describe('Not Found Handling', () => {
     describe('ctx.routeMatched property', () => {
       it('routeMatched is true when a named route matches', async () => {
