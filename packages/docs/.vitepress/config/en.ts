@@ -240,6 +240,10 @@ function sidebarFileBasedRouting(): SidebarGroup {
         text: 'URL Encoding 🧪',
         link: '/experimental/encoding',
       },
+      {
+        text: 'Route Loader Cache 🧪',
+        link: '/experimental/route-loader-cache',
+      },
     ],
   }
 }

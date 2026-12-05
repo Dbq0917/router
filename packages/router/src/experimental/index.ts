@@ -128,6 +128,13 @@ export {
   type UseDataLoaderBasic,
 } from './data-loaders/defineLoader'
 
+// Route-param archive cache: versioned codec plus the cached loader entry
+export * from './route-cache'
+export {
+  defineCachedBasicLoader,
+  type DefineCachedLoaderOptions,
+} from './data-loaders/entries/cached'
+
 // FIXME: this was getting merged with non experimental code
 // it should only affect when importing from experimental
 // this means some interfaces import from experimental from core and they shouldn't

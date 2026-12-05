@@ -1,0 +1,33 @@
+export {
+  ROUTE_ARCHIVE_FORMAT,
+  ROUTE_ARCHIVE_VERSION,
+  ROUTE_ARCHIVE_LEGACY_VERSION,
+  RouteArchiveCodecError,
+  routeArchiveChecksum,
+  encodeRouteArchive,
+  encodeLegacyRouteArchive,
+  decodeRouteArchive,
+  createRouteArchiveCodec,
+  type RouteArchiveCodecErrorCode,
+  type RouteArchiveEntry,
+  type DecodeRouteArchiveOptions,
+  type RouteArchiveCodec,
+} from './codec'
+
+export {
+  DEFAULT_ROUTE_CACHE_TTL,
+  DEFAULT_ROUTE_CACHE_MAX_ENTRIES,
+  DEFAULT_ROUTE_CACHE_MAX_STORED_ENTRIES,
+  DEFAULT_ROUTE_CACHE_KEY_PREFIX,
+  routeCacheKey,
+  routeLocationCacheKey,
+  createRouteLoaderCache,
+  type RouteCacheKeyInput,
+  type RouteCacheLoader,
+  type RouteCacheLoadOptions,
+  type RouteCacheSource,
+  type RouteCacheLoadResult,
+  type RouteCacheEvent,
+  type CreateRouteLoaderCacheOptions,
+  type RouteLoaderCache,
+} from './route-cache'
