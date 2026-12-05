@@ -38,6 +38,18 @@ export type {
 export { onRouteRendered } from './on-route-rendered'
 export type { OnRouteRenderedCallback } from './on-route-rendered'
 
+export {
+  createPendingNavigationStorage,
+  setupPendingNavigation,
+} from './pending-navigation'
+export type {
+  PendingNavigationContext,
+  PendingNavigationEntry,
+  PendingNavigationOptions,
+  PendingNavigationStorage,
+  PendingNavigationStorageOptions,
+} from './pending-navigation'
+
 export { createFixedResolver } from './route-resolver/resolver-fixed'
 export {
   MatcherPatternPathStatic,

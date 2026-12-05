@@ -240,6 +240,10 @@ function sidebarFileBasedRouting(): SidebarGroup {
         text: 'URL Encoding 🧪',
         link: '/experimental/encoding',
       },
+      {
+        text: 'Pending Navigation 🧪',
+        link: '/experimental/pending-navigation',
+      },
     ],
   }
 }
